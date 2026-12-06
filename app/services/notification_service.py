@@ -55,6 +55,18 @@ def list_customer_notifications(
     return items, total, unread_count, total_pages
 
 
+def get_customer_notification_summary(
+    db: Session,
+    *,
+    customer_id: int,
+) -> tuple[int, int, int]:
+    base_query = db.query(Notification).filter(Notification.customer_id == customer_id)
+    total_count = base_query.count()
+    unread_count = base_query.filter(Notification.is_read.is_(False)).count()
+    read_count = total_count - unread_count
+    return total_count, unread_count, read_count
+
+
 def get_notification_by_id(
     db: Session,
     notification_id: int,

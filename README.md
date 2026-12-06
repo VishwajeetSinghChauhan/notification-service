@@ -1,6 +1,6 @@
 # Notification Service
 
-Independent FastAPI Customer Notification & Read-State Microservice (`v0.1.0`) for the KubeDeploy platform. Designed for generic one-click container deployment to Kubernetes (`kind`) with tunnel-free GitHub Actions CI checks (`test` and `docker-build`), PostgreSQL persistence in production, strict internal token + customer scope enforcement, and Prometheus HTTP metrics.
+Independent FastAPI Customer Notification & Read-State Microservice (`v0.1.1`) for the KubeDeploy platform. Designed for generic one-click container deployment to Kubernetes (`kind`) with tunnel-free GitHub Actions CI checks (`test` and `docker-build`), PostgreSQL persistence in production, strict internal token + customer scope enforcement, and Prometheus HTTP metrics.
 
 ---
 
@@ -24,6 +24,7 @@ Independent FastAPI Customer Notification & Read-State Microservice (`v0.1.0`) f
 | `POST` | `/api/v1/notifications` | `X-Internal-Service-Token` | Creates a persistent notification (`201`, `401`, `422`). |
 | `GET` | `/api/v1/notifications` | `X-Internal-Service-Token` | Lists paginated notifications scoped by required `customer_id` (`unread_only`, `notification_type` filters). |
 | `GET` | `/api/v1/customers/{customer_id}/notifications` | `X-Internal-Service-Token` | Path-scoped customer notification listing. |
+| `GET` | `/api/v1/customers/{customer_id}/notifications/summary` | `X-Internal-Service-Token` | Returns `total_count`, `unread_count`, and `read_count` summary for a customer. |
 | `GET` | `/api/v1/notifications/{notification_id}` | `X-Internal-Service-Token` (+ optional customer scope check) | Retrieves a single notification (`200`, `401`, `403`, `404`). |
 | `PATCH` | `/api/v1/notifications/{notification_id}/read` | `X-Internal-Service-Token` (+ optional customer scope check) | Idempotently marks a notification as read (`200`, `401`, `403`, `404`). |
 
@@ -65,5 +66,5 @@ python -m venv .venv
 pip install -r requirements.txt
 pytest -v -p no:anyio
 
-docker build -t notification-service:0.1.0 .
+docker build -t notification-service:0.1.1 .
 ```

@@ -9,6 +9,7 @@ from app.schemas.notification import (
     NotificationCreate,
     NotificationListResponse,
     NotificationResponse,
+    NotificationSummaryResponse,
 )
 from app.services import notification_service
 
@@ -109,6 +110,28 @@ def list_notifications_by_customer(
         page=page,
         page_size=page_size,
         total_pages=total_pages,
+    )
+
+
+@router.get(
+    "/api/v1/customers/{customer_id}/notifications/summary",
+    response_model=NotificationSummaryResponse,
+    dependencies=[Depends(require_internal_service)],
+    summary="Get notification counts summary for a customer (internal token required)",
+)
+def get_customer_notifications_summary(
+    customer_id: int = Path(..., ge=1, le=2_147_483_647),
+    db: Session = Depends(get_db),
+) -> NotificationSummaryResponse:
+    total_count, unread_count, read_count = notification_service.get_customer_notification_summary(
+        db=db,
+        customer_id=customer_id,
+    )
+    return NotificationSummaryResponse(
+        customer_id=customer_id,
+        total_count=total_count,
+        unread_count=unread_count,
+        read_count=read_count,
     )
 
 

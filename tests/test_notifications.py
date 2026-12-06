@@ -14,7 +14,7 @@ def test_health_openapi_and_prometheus_metrics(test_db_engine):
     assert r_health.json() == {
         "status": "healthy",
         "service": "notification-service",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "database": "connected",
     }
 
@@ -22,8 +22,9 @@ def test_health_openapi_and_prometheus_metrics(test_db_engine):
     assert r_openapi.status_code == 200
     spec = r_openapi.json()
     assert spec["info"]["title"] == "notification-service"
-    assert spec["info"]["version"] == "0.1.0"
+    assert spec["info"]["version"] == "0.1.1"
     assert "/api/v1/notifications" in spec["paths"]
+    assert "/api/v1/customers/{customer_id}/notifications/summary" in spec["paths"]
 
     r_metrics = client.get("/metrics")
     assert r_metrics.status_code == 200
@@ -315,3 +316,118 @@ def test_input_validation_and_production_guardrails(test_db_engine, auth_headers
     )
     prod_ok.validate_production_requirements()
     assert prod_ok.resolved_database_url.startswith("postgresql+psycopg://")
+
+
+def test_customer_notification_summary_endpoint(test_db_engine, auth_headers):
+    client = TestClient(app)
+
+    # Requires valid internal token and valid customer_id
+    assert client.get("/api/v1/customers/1001/notifications/summary").status_code == 401
+    assert (
+        client.get(
+            "/api/v1/customers/1001/notifications/summary",
+            headers={"X-Internal-Service-Token": "wrong-token"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/v1/customers/0/notifications/summary",
+            headers=auth_headers,
+        ).status_code
+        == 422
+    )
+
+    # Empty customer returns zero counts cleanly
+    empty_res = client.get(
+        "/api/v1/customers/1001/notifications/summary",
+        headers=auth_headers,
+    )
+    assert empty_res.status_code == 200
+    assert empty_res.json() == {
+        "customer_id": 1001,
+        "total_count": 0,
+        "unread_count": 0,
+        "read_count": 0,
+    }
+
+    # Create two notifications for customer 1001 and one for customer 2002
+    r1 = client.post(
+        "/api/v1/notifications",
+        headers=auth_headers,
+        json={
+            "customer_id": 1001,
+            "title": "Order Confirmed",
+            "message": "Your order #101 is confirmed.",
+            "notification_type": "ORDER_CONFIRMATION",
+        },
+    )
+    r2 = client.post(
+        "/api/v1/notifications",
+        headers=auth_headers,
+        json={
+            "customer_id": 1001,
+            "title": "Shipping Update",
+            "message": "Your order #101 shipped.",
+            "notification_type": "SHIPPING_UPDATE",
+        },
+    )
+    r_other = client.post(
+        "/api/v1/notifications",
+        headers=auth_headers,
+        json={
+            "customer_id": 2002,
+            "title": "Other Customer",
+            "message": "Isolated notification.",
+            "notification_type": "SYSTEM",
+        },
+    )
+    assert r1.status_code == 201 and r2.status_code == 201 and r_other.status_code == 201
+    id1 = r1.json()["id"]
+
+    before_read = client.get(
+        "/api/v1/customers/1001/notifications/summary",
+        headers=auth_headers,
+    )
+    assert before_read.status_code == 200
+    assert before_read.json() == {
+        "customer_id": 1001,
+        "total_count": 2,
+        "unread_count": 2,
+        "read_count": 0,
+    }
+
+    # Mark first notification read (and verify idempotency)
+    assert (
+        client.patch(f"/api/v1/notifications/{id1}/read", headers=auth_headers).status_code
+        == 200
+    )
+    assert (
+        client.patch(f"/api/v1/notifications/{id1}/read", headers=auth_headers).status_code
+        == 200
+    )
+
+    after_read = client.get(
+        "/api/v1/customers/1001/notifications/summary",
+        headers=auth_headers,
+    )
+    assert after_read.status_code == 200
+    assert after_read.json() == {
+        "customer_id": 1001,
+        "total_count": 2,
+        "unread_count": 1,
+        "read_count": 1,
+    }
+
+    # Customer 2002 counts stay strictly isolated
+    other_res = client.get(
+        "/api/v1/customers/2002/notifications/summary",
+        headers=auth_headers,
+    )
+    assert other_res.status_code == 200
+    assert other_res.json() == {
+        "customer_id": 2002,
+        "total_count": 1,
+        "unread_count": 1,
+        "read_count": 0,
+    }

@@ -53,6 +53,13 @@ class NotificationListResponse(BaseModel):
     total_pages: int
 
 
+class NotificationSummaryResponse(BaseModel):
+    customer_id: int
+    total_count: int
+    unread_count: int
+    read_count: int
+
+
 class HealthResponse(BaseModel):
     status: str
     service: str
